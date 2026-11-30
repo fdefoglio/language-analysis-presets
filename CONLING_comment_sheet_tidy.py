@@ -73,11 +73,23 @@ INFER = [  # used only when the Issue has no [CATEGORY]; logged as inferred
 
 
 # ---------------------------------------------------------------- reading and writing TSV
+def sheet_dialect(path, text):
+    """A .tsv file is always tab-separated: counting tabs against commas misreads a TSV
+    whose comments hold more commas than the sheet has tabs. Other extensions are sniffed
+    from the opening lines; if that fails, tabs and commas in the first line are counted."""
+    if path.lower().endswith('.tsv'):
+        return 'excel-tab'
+    try:
+        return csv.Sniffer().sniff(text[:8192], delimiters=',\t;')
+    except csv.Error:
+        first = next((ln for ln in text.splitlines() if ln.strip()), '')
+        return 'excel-tab' if first.count('\t') >= first.count(',') else 'excel'
+
+
 def read_sheet(path):
     with open(path, encoding='utf-8-sig', newline='') as fh:
         text = fh.read()
-    dialect = 'excel-tab' if text.count('\t') >= text.count(',') else 'excel'
-    rows = list(csv.reader(io.StringIO(text), dialect=dialect))
+    rows = list(csv.reader(io.StringIO(text), dialect=sheet_dialect(path, text)))
     rows = [r for r in rows if any(c.strip() for c in r)]
     hi = next((i for i, r in enumerate(rows)
                if len(r) >= 4 and r[2].strip().lower() == 'issue' and r[3].strip().lower() == 'comment'), None)
